@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard songbook</title>
+<meta name="claude:search" content="A personal keyboard songbook of public domain hymns, Christmas carols, classical pieces and folk songs. Each song shows as melody only, both hands, or a fuller arrangement, with play-along sound, key and size controls, search, favorites and folders. A game music shelf holds links to your own downloaded sheets. Like a digital fake book or lead sheet binder.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#0f1222);--paper:light-dark(#ffffff,#171b33);--ink:light-dark(#141832,#eef0fa);--soft:light-dark(#5a6080,#a7adc9);--line:light-dark(#dfe2ee,#2a3052);--band:#1d2a78;--band2:#2b3ba3;--acc:#ff5a3c;--acc-ink:#fff;--chip:light-dark(#eceefa,#232848)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.05;margin:0}
+button,input{font:inherit}
+header{background:var(--band);color:#fff;padding:18px 16px 0}
+.wrap{max-width:1240px;margin:0 auto}
+header h1{font-size:clamp(28px,5vw,44px)}
+header p{margin:6px 0 14px;color:#c9cff5;max-width:60ch}
+nav{display:flex;gap:6px;overflow-x:auto}
+nav a{flex:none;color:#dfe3ff;text-decoration:none;padding:12px 16px;border-radius:12px 12px 0 0;font-weight:600}
+nav a[aria-current=true]{background:var(--bg);color:var(--ink)}
+main{padding:18px 16px 40px}
+.list{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.list button{flex:none;scroll-snap-align:start;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer}
+.list button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:16px clamp(12px,3vw,32px) 24px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between}
+.top h2{font-size:clamp(26px,4vw,40px)}
+.by{color:var(--soft);margin-top:4px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl button{min-height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;font-weight:600}
+.ctl .play{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);min-width:96px}
+.grp{display:flex;align-items:center;gap:4px;padding:2px;border:1px solid var(--line);border-radius:14px}
+.grp button{border:0;background:transparent}
+.grp span{min-width:4.6em;text-align:center;font-size:14px;color:var(--soft)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#score{margin-top:16px;color:var(--ink)}
+#score svg{display:block;max-width:100%}
+#score .on{fill:var(--acc);stroke:var(--acc)}
+.games{max-width:820px}
+.games h2{font-size:clamp(26px,4vw,40px);margin-bottom:8px}
+.games ol{padding:0;list-style:none;margin:16px 0;display:grid;gap:8px}
+.games li a{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:14px;background:var(--paper);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600}
+.empty{padding:18px;border:2px dashed var(--line);border-radius:14px;color:var(--soft)}
+.steps{display:grid;gap:10px;margin:18px 0;padding:0;list-style:none;counter-reset:s}
+.steps li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:start}
+.steps li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--band2);color:#fff;font-weight:700}
+.ask{margin-top:22px;padding:16px;border-radius:16px;background:var(--paper);border:1px solid var(--line)}
+.ask form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ask input{flex:1 1 220px;min-height:44px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.ask button{min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+.small{font-size:14px;color:var(--soft)}
+a{color:inherit}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.layout{display:grid;gap:16px}
+@media(min-width:900px){.layout{grid-template-columns:300px minmax(0,1fr);align-items:start}.lib{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+.lib{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:14px}
+.lib input[type=search],.lib input[type=text],textarea{width:100%;min-height:44px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:90px;padding:10px 12px;font:13px/1.4 ui-monospace,monospace}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.filters button{min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;font-size:14px}
+.filters button[aria-pressed=true]{background:var(--band2);border-color:var(--band2);color:#fff}
+.songs{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.songs li{display:flex;align-items:center;gap:4px}
+.songs .pick{flex:1;text-align:left;min-height:44px;padding:6px 12px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer;line-height:1.25}
+.songs .pick small{display:block;color:var(--soft);font-size:12px}
+.songs .pick[aria-current=true]{background:var(--chip);border-color:var(--line);font-weight:600}
+.star{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--soft);font-size:22px;cursor:pointer;border-radius:12px}
+.star[aria-pressed=true]{color:#f5a400}
+.newf{display:flex;gap:6px;margin-top:10px}
+.newf button,.lib .btn,.backup button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;font-weight:600;flex:none}
+.lib details{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.lib summary{cursor:pointer;font-weight:600;min-height:32px}
+.backup{display:grid;gap:8px;margin-top:8px}
+.seg{display:flex;padding:2px;border:1px solid var(--line);border-radius:14px}
+.seg button{border:0;background:transparent;border-radius:11px;min-height:40px;padding:0 12px}
+.seg button[aria-pressed=true]{background:var(--band2);color:#fff}
+.row2{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px;font-size:14px;color:var(--soft)}
+.row2 label{display:flex;align-items:center;gap:8px}
+.row2 input[type=range]{width:160px;accent-color:var(--acc)}
+.fold{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fold label{display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);cursor:pointer}
+.empty2{color:var(--soft);padding:10px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Keyboard songbook</h1>
+<p>Hymns, carols, classical pieces and folk songs, from one hand up to both. Pick a song and play along.</p>
+</div></header>
+<main><div class="wrap layout">
+<aside class="lib" aria-label="Library">
+<input type="search" id="q" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
+<div class="filters" id="filters" role="group" aria-label="Show"></div>
+<ul class="songs" id="list"></ul>
+<div class="newf"><input type="text" id="fname" placeholder="New folder name" aria-label="New folder name" maxlength="40"><button type="button" id="fadd">Add</button></div>
+<button type="button" class="btn hidden" id="fdel" style="margin-top:8px">Delete this folder</button>
+<details><summary>Move favorites and folders to another device</summary>
+<div class="backup">
+<span class="small">Favorites and folders are saved on this device only. Copy this code, then paste it on the other device.</span>
+<textarea id="exp" readonly aria-label="Your favorites and folders code"></textarea>
+<button type="button" id="copy">Copy code</button>
+<textarea id="imp" placeholder="Paste a code here" aria-label="Paste a code"></textarea>
+<button type="button" id="load">Load pasted code</button>
+<span class="small" id="impnote"></span>
+</div></details>
+</aside>
+<div>
+<article class="sheet" id="sheet">
+<div class="top">
+<div><h2 id="title">Loading songs…</h2><div class="by" id="by"></div></div>
+<button class="star" id="fav" type="button" aria-pressed="false" aria-label="Favorite">☆</button>
+</div>
+<div class="ctl" style="margin-top:12px">
+<button class="play" id="play" type="button">Play</button>
+<div class="seg" id="levels" role="group" aria-label="Arrangement">
+<button type="button" data-l="1">Melody</button><button type="button" data-l="2">Both hands</button><button type="button" data-l="3">Fuller</button>
+</div>
+<div class="grp" aria-label="Speed"><button id="slow" type="button" aria-label="Slower">−</button><span id="speed">Speed 100%</span><button id="fast" type="button" aria-label="Faster">+</button></div>
+<div class="grp" aria-label="Key"><button id="down" type="button" aria-label="Key down">♭</button><span id="key">Key</span><button id="up" type="button" aria-label="Key up">♯</button></div>
+<div class="grp" aria-label="Note size"><button id="smaller" type="button" aria-label="Smaller notes">A−</button><span id="size">Size</span><button id="bigger" type="button" aria-label="Bigger notes">A+</button></div>
+</div>
+<div class="row2">
+<label>Sound delay <input type="range" id="lag" min="0" max="600" step="10" value="0"> <span id="lagv">0 ms</span></label>
+<span>Over Bluetooth, slide right until the lit notes match what you hear.</span>
+</div>
+<div class="row2"><span>Folders:</span><span class="fold" id="fold"></span></div>
+<div id="score"></div>
+<p class="small" id="note">Melodies come from public domain hymnals and scores. The two-hand and fuller parts are simple arrangements built on each song's chords. Key, size, level and sound delay are remembered on this device.</p>
+</article>
+<section id="games" class="games" hidden>
+<h2>Your game music shelf</h2>
+<p>Game soundtracks are still under copyright, so I don't write those melodies out myself. This shelf holds links to sheets you already have, so they open on the iPad, phone or laptop.</p>
+<ol id="glist"></ol>
+<h3>How to add one</h3>
+<ul class="steps">
+<li><span>Download the PDF from <a href="https://ninsheetmusic.org/">Ninsheet Music</a> or anywhere else you get sheets.</span></li>
+<li><span>Put it in a Google Drive folder, for example "Sheet music".</span></li>
+<li><span>Send me the song name or the Drive link, and I'll add it to this shelf.</span></li>
+</ul>
+<div class="ask">
+<strong>Ask for a song</strong>
+<div class="small">A hymn or classical piece I can write out, or a Drive link for this shelf.</div>
+<form id="askf"><input id="askin" placeholder="For example: Jesu, Joy of Man's Desiring" aria-label="Song or link"><button id="askb" type="submit" hidden>Send to Claude</button></form>
+<div class="small" id="asknote">You can also just tell me in the chat.</div>
+</div>
+</section>
+</div>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
+<script src="songs.js"></script>
+<script src="arrange.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
