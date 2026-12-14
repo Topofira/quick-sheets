@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Keyboard songbook</title>
-<meta name="claude:search" content="A personal keyboard songbook of public domain hymns, Christmas carols, classical pieces and folk songs. Each song shows as melody only, both hands, or a fuller arrangement, with play-along sound, key and size controls, search, favorites and folders. A game music shelf holds links to your own downloaded sheets. Like a digital fake book or lead sheet binder.">
+<meta name="claude:search" content="A personal keyboard songbook of public domain hymns, Christmas carols, classical pieces and folk songs. Each song shows as melody only, both hands, or a fuller arrangement, with play-along sound, key and size controls, search, favorites and folders. A password-locked game music shelf holds your own downloaded game sheets. Like a digital fake book or lead sheet binder.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -51,6 +51,21 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .ask form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .ask input{flex:1 1 220px;min-height:44px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .ask button{min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+.lock{padding:16px;border-radius:16px;background:var(--paper);border:1px solid var(--line);margin:16px 0}
+.lockrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.lockrow input,#gq{flex:1 1 220px;width:100%;min-height:44px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.lockrow button,.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font-weight:600;text-decoration:none;cursor:pointer;font-size:16px}
+.lockrow button{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+#gsheets h3{margin:20px 0 4px}
+#gsheets ol{margin:8px 0}
+.games li a small{color:var(--soft);font-weight:400;font-size:13px;text-align:right}
+.link{background:none;border:0;padding:12px 0;color:var(--soft);text-decoration:underline;cursor:pointer;font-size:14px;min-height:44px}
+.gbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-bottom:12px}
+#gview h3{font-size:clamp(22px,3.4vw,32px)}
+#gpages{margin-top:12px;display:grid;gap:12px}
+#gpages canvas{width:100%;height:auto;background:#fff;border-radius:6px;border:1px solid var(--line)}
+#gpages iframe{width:100%;height:80vh;border:1px solid var(--line);border-radius:6px;background:#fff}
+.games{max-width:980px}
 .small{font-size:14px;color:var(--soft)}
 a{color:inherit}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -134,17 +149,35 @@ textarea{min-height:90px;padding:10px 12px;font:13px/1.4 ui-monospace,monospace}
 </article>
 <section id="games" class="games" hidden>
 <h2>Your game music shelf</h2>
-<p>Game soundtracks are still under copyright, so I don't write those melodies out myself. This shelf holds links to sheets you already have, so they open on the iPad, phone or laptop.</p>
+<p>Game soundtracks are still under copyright, so these sheets are locked. The files on the site are scrambled and only open with your password. Each device remembers it after you type it once.</p>
+<div id="glock" class="lock">
+<form id="glockf"><label for="gpass"><strong>Shelf password</strong></label>
+<div class="lockrow"><input id="gpass" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false"><button id="gunlock" type="submit">Unlock</button></div></form>
+<div class="small" id="gmsg" role="status"></div>
+</div>
+<div id="gshelf" hidden>
+<input id="gq" type="search" placeholder="Search game sheets" aria-label="Search game sheets">
+<p class="small" id="gcount"></p>
+<div id="gsheets"></div>
+<button type="button" class="link" id="gforget">Forget the password on this device</button>
+</div>
+<div id="gview" hidden>
+<div class="gbar"><a class="btn" href="#games">← All game sheets</a><a class="btn" id="gopen" target="_blank" rel="noopener" hidden>Open as PDF</a></div>
+<h3 id="gtitle"></h3><div class="small" id="ggame"></div>
+<div class="small" id="gstatus" role="status"></div>
+<div id="gpages"></div>
+</div>
+<h3>Also in Google Drive</h3>
 <ol id="glist"></ol>
 <h3>How to add one</h3>
 <ul class="steps">
 <li><span>Download the PDF from <a href="https://ninsheetmusic.org/">Ninsheet Music</a> or anywhere else you get sheets.</span></li>
-<li><span>Put it in a Google Drive folder, for example "Sheet music".</span></li>
-<li><span>Send me the song name or the Drive link, and I'll add it to this shelf.</span></li>
+<li><span>Put it in your "Game sheet music" folder in Google Drive.</span></li>
+<li><span>Tell me, and I'll lock it and add it to this shelf.</span></li>
 </ul>
 <div class="ask">
 <strong>Ask for a song</strong>
-<div class="small">A hymn or classical piece I can write out, or a Drive link for this shelf.</div>
+<div class="small">A hymn or classical piece I can write out, or a new game sheet in your Drive folder.</div>
 <form id="askf"><input id="askin" placeholder="For example: Jesu, Joy of Man's Desiring" aria-label="Song or link"><button id="askb" type="submit" hidden>Send to Claude</button></form>
 <div class="small" id="asknote">You can also just tell me in the chat.</div>
 </div>
@@ -154,6 +187,7 @@ textarea{min-height:90px;padding:10px 12px;font:13px/1.4 ui-monospace,monospace}
 <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
 <script src="songs.js"></script>
 <script src="arrange.js"></script>
+<script src="games.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

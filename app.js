@@ -1,4 +1,5 @@
-// Links to your own sheets. Keep each Drive file private to you ("Restricted"), so only you can open it.
+// Extra links under "Also in Google Drive" on the game shelf. Keep each Drive file private to you ("Restricted").
+// The game sheets themselves are locked in games/ (see tools/lock-sheets.mjs).
 const GAME_LINKS=[
   // {title:"Song name", game:"Game name", url:"https://drive.google.com/file/d/.../view"}
   {title:"All game sheets (Drive folder)", game:"Zelda, Golden Sun, Final Fantasy X, Pokemon", url:"https://drive.google.com/drive/folders/1EtUkkSb7cFBOCpcxGyxO1qXbFwiogSX2"}
@@ -34,10 +35,10 @@ function drawList(){const q=$('q').value.trim();const list=visible();
  const games=filter==='games'&&!q;
  $('list').innerHTML=games?'':list.length?list.map(s=>`<li><button type="button" class="star" data-star="${s.id}" aria-pressed="${favs.includes(s.id)}" aria-label="Favorite ${esc(s.title)}">${favs.includes(s.id)?'★':'☆'}</button><button type="button" class="pick" data-id="${s.id}" aria-current="${cur&&s.id===cur.id&&!showingGames()}">${esc(s.title)}<small>${esc(s.by)}</small></button></li>`).join('')
   :`<li class="empty2">${filter==='fav'?'Tap the star on a song to keep it here.':filter.startsWith('f:')?'This folder is empty. Open a song and tick this folder under the title.':'No songs match.'}</li>`}
-const showingGames=()=>location.hash==='#games';
+const showingGames=()=>/^#(games$|g\/)/.test(location.hash);
 function route(){const h=decodeURIComponent(location.hash.slice(1));
- if(h==='games'){filter='games';store.set('filter',filter);drawFilters();drawList();$('sheet').hidden=true;$('games').hidden=false;stop();drawGames();return}
- $('sheet').hidden=false;$('games').hidden=true;
+ if(h==='games'||h.startsWith('g/')){filter='games';store.set('filter',filter);drawFilters();drawList();$('sheet').hidden=true;$('games').hidden=false;stop();drawGames();if(window.GameShelf)GameShelf.show(h.startsWith('g/')?h.slice(2):null);if(h.startsWith('g/'))window.scrollTo(0,$('games').offsetTop-8);return}
+ $('sheet').hidden=false;$('games').hidden=true;if(window.GameShelf)GameShelf.close();
  cur=SONGS.find(s=>s.id===h)||SONGS.find(s=>s.id===store.get('last'))||SONGS[0];if(!cur)return;
  store.set('last',cur.id);drawFilters();drawList();draw()}
 function drawFolds(){$('fold').innerHTML=folders.length?folders.map(f=>`<label><input type="checkbox" data-fold="${f.id}" ${f.songs.includes(cur.id)?'checked':''}> ${esc(f.name)}</label>`).join(''):'<span>Make a folder in the library to sort songs, for example "Christmas party".</span>'}
@@ -98,7 +99,7 @@ function importCode(txt){let d;try{d=JSON.parse(txt.trim())}catch(e){return 'Tha
   for(const id of (f.songs||[]))if(ok(id)&&!mine.songs.includes(id))mine.songs.push(id)}
  saveLib();drawFilters();drawList();if(cur&&!showingGames())draw();
  return `Loaded. ${favs.length} favorites and ${folders.length} folders on this device now.`}
-function drawGames(){$('glist').innerHTML=GAME_LINKS.length?GAME_LINKS.map(g=>`<li><a href="${esc(g.url)}" target="_blank" rel="noopener"><span>${esc(g.title)}</span><span class="small">${esc(g.game||'')}</span></a></li>`).join(''):'<li class="empty">No sheets here yet. Send me a song name or a Drive link and it will show up here.</li>'}
+function drawGames(){$('glist').innerHTML=GAME_LINKS.map(g=>`<li><a href="${esc(g.url)}" target="_blank" rel="noopener"><span>${esc(g.title)}</span><span class="small">${esc(g.game||'')}</span></a></li>`).join('')}
 
 $('filters').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;store.set('filter',filter);
  if(filter==='games'){location.hash='games';return}

@@ -1,0 +1,80 @@
+// Locked game shelf: the sheets in games/ are encrypted, and open only with the shelf password.
+// The password unlocks a private key (games/key.json); each sheet and its title are sealed to that key.
+(function(){
+const $=id=>document.getElementById(id),S=window.crypto&&crypto.subtle;
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/';
+const INFO=new TextEncoder().encode('quick-sheets game shelf v1'),LS='sb.gamekey';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s)};
+let priv=null,items=null,keyFile=null,pdfjs=null,blobUrl=null,want=null,busy=null,openTok=0;
+
+async function json(p){const r=await fetch(p,{cache:'no-cache'});if(!r.ok)throw new Error('missing '+p);return r.json()}
+async function unwrap(pass){
+  keyFile=keyFile||await json('games/key.json');
+  const pk=await S.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  const w=await S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(keyFile.salt),iterations:keyFile.iter},pk,{name:'AES-GCM',length:256},false,['decrypt']);
+  return new Uint8Array(await S.decrypt({name:'AES-GCM',iv:unb64(keyFile.iv)},w,unb64(keyFile.wrapped)))}
+const usePk8=p8=>S.importKey('pkcs8',p8,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);
+async function openBox(box){
+  const pub=await S.importKey('raw',box.slice(0,65),{name:'ECDH',namedCurve:'P-256'},false,[]);
+  const bits=await S.deriveBits({name:'ECDH',public:pub},priv,256);
+  const hk=await S.importKey('raw',bits,'HKDF',false,['deriveKey']);
+  const k=await S.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(0),info:INFO},hk,{name:'AES-GCM',length:256},false,['decrypt']);
+  return new Uint8Array(await S.decrypt({name:'AES-GCM',iv:box.slice(65,77)},k,box.slice(77)))}
+async function loadItems(){
+  const idx=await json('games/index.json');
+  items=await Promise.all(idx.items.map(async it=>Object.assign(JSON.parse(new TextDecoder().decode(await openBox(unb64(it.m)))),{f:it.f})));
+  items.sort((a,b)=>a.g.localeCompare(b.g)||a.t.localeCompare(b.t))}
+function saved(){try{return localStorage.getItem(LS)}catch(e){return null}}
+async function ready(){ // unlock with the key this device remembers, if any
+  if(items)return true;if(!S)return false;const k=saved();if(!k)return false;
+  if(!busy)busy=(async()=>{try{priv=await usePk8(unb64(k));await loadItems();return true}catch(e){priv=null;items=null;return false}finally{busy=null}})();
+  return busy}
+
+function view(which){for(const id of ['glock','gshelf','gview'])$(id).hidden=id!==which}
+function drawShelf(){
+  const q=$('gq').value.trim().toLowerCase(),list=items.filter(i=>!q||(i.t+' '+i.g).toLowerCase().includes(q));
+  const games=[...new Set(list.map(i=>i.g))];
+  $('gsheets').innerHTML=list.length?games.map(g=>`<h3>${esc(g)}</h3><ol>${list.filter(i=>i.g===g).map(i=>`<li><a href="#g/${i.f}">${esc(i.t.replace(/\s*\(arr\.[^)]*\)\s*$/,''))}<small>${esc((i.t.match(/\((arr\.[^)]*)\)\s*$/)||['',''])[1])}</small></a></li>`).join('')}</ol>`).join('')
+    :'<p class="empty">No sheets match.</p>';
+  $('gcount').textContent=`${items.length} sheets from ${new Set(items.map(i=>i.g)).size} games.`}
+function closeSheet(){openTok++;if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}$('gpages').innerHTML=''}
+
+async function show(f){ // f: a sheet to open, or null for the list
+  want=f||null;closeSheet();
+  if(!S){view('glock');$('gmsg').textContent='This browser can only unlock the sheets on a secure (https) page.';return}
+  if(!(await ready())){view('glock');$('gmsg').textContent=f?'Type the password to open this sheet.':'';return}
+  if(!want){view('gshelf');drawShelf();return}
+  const it=items.find(i=>i.f===want);if(!it){view('gshelf');drawShelf();return}
+  view('gview');const tok=++openTok;
+  $('gtitle').textContent=it.t.replace(/\s*\(arr\.[^)]*\)\s*$/,'');$('ggame').textContent=it.g+((it.t.match(/\((arr\.[^)]*)\)\s*$/)||['',''])[1]?' · '+it.t.match(/\((arr\.[^)]*)\)\s*$/)[1]:'');
+  $('gstatus').textContent='Opening…';$('gopen').hidden=true;
+  let pdf;
+  try{const r=await fetch('games/'+it.f+'.bin');if(!r.ok)throw 0;pdf=await openBox(new Uint8Array(await r.arrayBuffer()))}
+  catch(e){if(tok===openTok)$('gstatus').textContent='This sheet could not be opened. Check the connection and try again.';return}
+  if(tok!==openTok)return;
+  blobUrl=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));$('gopen').href=blobUrl;$('gopen').hidden=false;
+  try{
+    if(!pdfjs){pdfjs=await import(PDFJS+'pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.mjs'}
+    const doc=await pdfjs.getDocument({data:pdf.slice()}).promise;
+    const w=Math.max(320,$('gpages').clientWidth),dpr=Math.min(2,window.devicePixelRatio||1);
+    for(let p=1;p<=doc.numPages;p++){if(tok!==openTok)return;
+      const page=await doc.getPage(p),vp0=page.getViewport({scale:1}),vp=page.getViewport({scale:w/vp0.width*dpr});
+      const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);c.setAttribute('aria-label',`Page ${p} of ${doc.numPages}`);
+      $('gpages').appendChild(c);await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}
+    $('gstatus').textContent=doc.numPages>1?`${doc.numPages} pages.`:'';
+  }catch(e){if(tok!==openTok)return;
+    $('gpages').innerHTML=`<iframe title="${esc(it.t)}" src="${blobUrl}"></iframe>`;$('gstatus').textContent='If the sheet looks cut off, tap "Open as PDF".'}}
+
+$('glockf').addEventListener('submit',async e=>{e.preventDefault();const pass=$('gpass').value.trim();if(!pass)return;
+  $('gunlock').disabled=true;$('gmsg').textContent='Checking…';
+  try{const p8=await unwrap(pass);priv=await usePk8(p8);await loadItems();try{localStorage.setItem(LS,b64(p8))}catch(e){}
+    $('gpass').value='';$('gmsg').textContent='';show(want)}
+  catch(err){priv=null;items=null;$('gmsg').textContent=/missing/.test(err&&err.message)?'The locked sheets could not be loaded. Check the connection and try again.':'That password didn\'t work. Check the spelling, dashes included.'}
+  finally{$('gunlock').disabled=false}});
+$('gq').addEventListener('input',drawShelf);
+$('gforget').onclick=()=>{const b=$('gforget');if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to forget it on this device';return}
+  b.dataset.armed='';b.textContent='Forget the password on this device';try{localStorage.removeItem(LS)}catch(e){}priv=null;items=null;closeSheet();view('glock');$('gmsg').textContent='Forgotten on this device.'};
+window.GameShelf={show,close:closeSheet};
+})();
