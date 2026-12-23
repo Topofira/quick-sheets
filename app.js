@@ -11,7 +11,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const NAMES=['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const BASE={C:0,'C#':1,Db:1,D:2,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,Ab:8,A:9,Bb:10,B:11};
 const SIZES=[1,1.2,1.45,1.75,2.1],SPEEDS=[50,65,80,100,120];
-const SECS=[['all','All'],['fav','★ Favorites'],['hymns','Hymns'],['christmas','Christmas'],['classical','Classical'],['folk','Folk & lullabies'],['games','Game music']];
+const SECS=[['all','All'],['fav','★ Favorites'],['hymns','Hymns'],['christmas','Christmas'],['classical','Classical'],['folk','Folk & lullabies'],['drills','One-hand drills'],['games','Game music']];
 const SONGS=window.SONGS=window.SONGS||[];
 let filter=store.get('filter','all'),cur=null,vo=null,ctx=null,play=null;
 let sizeI=store.get('size',window.innerWidth<600?1:2),speedI=store.get('speed',3),trans=store.get('trans',{}),level=store.get('level',1),lag=store.get('lag',0);
@@ -44,7 +44,7 @@ function route(){const h=decodeURIComponent(location.hash.slice(1));
  store.set('last',cur.id);drawFilters();drawList();draw()}
 function drawFolds(){$('fold').innerHTML=folders.length?folders.map(f=>`<label><input type="checkbox" data-fold="${f.id}" ${f.songs.includes(cur.id)?'checked':''}> ${esc(f.name)}</label>`).join(''):'<span>Make a folder in the library to sort songs, for example "Christmas party".</span>'}
 function draw(){stop();
- $('title').textContent=cur.title;$('by').textContent=cur.by+(cur.src==='checked'?' · checked against a hymnal score':'');
+ $('title').textContent=cur.title;$('by').textContent=cur.by+(cur.src==='checked'?' · checked against a hymnal score':cur.src==='original'?' · written for this songbook':'');
  const game=!!cur.struct;
  $('pdfl').hidden=!(game&&cur.pdf);if(game&&cur.pdf)$('pdfl').href='#g/'+cur.pdf;
  $('levels').children[2].hidden=game;const lv=game&&level===3?2:level;

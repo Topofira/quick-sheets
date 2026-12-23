@@ -1,6 +1,6 @@
 # Keyboard songbook
 
-A small static site of keyboard sheets: public domain hymns, Christmas carols, classical pieces and folk songs, drawn with abcjs. Each song can be shown three ways:
+A small static site of keyboard sheets: public domain hymns, Christmas carols, classical pieces, folk songs and one-hand practice drills, drawn with abcjs. Each song can be shown three ways:
 
 - **Melody**: the tune for the right hand, with chord letters above it.
 - **Both hands**: the tune plus a left-hand bass note for each chord.
@@ -44,5 +44,7 @@ node tools/lock-sheets.mjs add list.tsv path/to/pdfs
 ```
 
 Adding needs only the public key, not the password. Sheets already on the shelf are skipped. Keep the plain PDFs out of this repository.
+
+Converted songs (game sheets turned into notation) are sealed the same way with `node tools/lock-sheets.mjs addsong songs.jsonl`. Each one holds its ABC header, one list of bars per voice and a melody line; the page lays out the lines itself so clef changes show correctly. Once the shelf is unlocked they join the library with sound, levels, favorites and folders, and each links to its original PDF.
 
 All melodies included are public domain. The two-hand and fuller parts are simple arrangements made for this site.
