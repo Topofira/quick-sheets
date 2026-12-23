@@ -2,7 +2,8 @@
 //
 //   node tools/lock-sheets.mjs init                 make games/key.json (asks for QS_PASSWORD in the environment)
 //   node tools/lock-sheets.mjs add <list.tsv> <dir>  lock every PDF in the list that isn't on the shelf yet
-//   node tools/lock-sheets.mjs addsong <songs.jsonl> lock converted songs (one {"src":..., "song":{...}} per line)
+//   node tools/lock-sheets.mjs addsong <songs.jsonl> [--replace]  lock converted songs (one {"src":..., "song":{...}} per line);
+//                                                 --replace updates songs already on the shelf in place
 //   node tools/lock-sheets.mjs check                open every locked sheet with QS_PASSWORD to prove it works
 //
 // list.tsv has one sheet per line: source id <TAB> game <TAB> title. The PDF is <dir>/<source id>.pdf.
@@ -72,13 +73,18 @@ if(cmd==='init'){
 }else if(cmd==='addsong'){
   // song: {v:1, g, t, by, head:[...], voices:[{id,decl,bars:[...]}], melhead:[...], mel:{id,decl,bars}, pdf?, checked}
   const key=JSON.parse(readFileSync(KEY,'utf8')),idx=JSON.parse(readFileSync(IDX,'utf8')),pub=unb64(key.pub);
-  const have=new Set(idx.items.map(x=>x.src));let n=0;
+  const have=new Set(idx.items.map(x=>x.src));let n=0;const replace=process.argv.includes('--replace');
   for(const line of readFileSync(a,'utf8').split('\n')){
     if(!line.trim())continue;
     const {src:id,song}=JSON.parse(line);
     if(!id||!song||song.v!==1||!song.t||!Array.isArray(song.voices))throw new Error('bad song line');
-    const src=await tag(id);if(have.has(src))continue;
-    const f=hex(R(8));
+    const src=await tag(id);
+    let f;
+    if(have.has(src)){
+      if(!replace)continue;
+      const old=idx.items.find(x=>x.src===src&&x.k==='abc');if(!old)continue;
+      f=old.f;idx.items=idx.items.filter(x=>x!==old);   // same file name, so favorites keep working
+    }else f=hex(R(8));
     writeFileSync(join(G,f+'.bin'),await seal(pub,new TextEncoder().encode(JSON.stringify(song))));
     const meta={g:song.g,t:song.t,k:'abc'};if(song.pdf)meta.pdf=song.pdf;
     idx.items.push({f,src,k:'abc',m:b64(await seal(pub,new TextEncoder().encode(JSON.stringify(meta))))});have.add(src);n++}
