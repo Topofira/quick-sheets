@@ -2,6 +2,7 @@
 //
 //   node tools/lock-sheets.mjs init                 make games/key.json (asks for QS_PASSWORD in the environment)
 //   node tools/lock-sheets.mjs add <list.tsv> <dir>  lock every PDF in the list that isn't on the shelf yet
+//   node tools/lock-sheets.mjs addsong <songs.jsonl> lock converted songs (one {"src":..., "song":{...}} per line)
 //   node tools/lock-sheets.mjs check                open every locked sheet with QS_PASSWORD to prove it works
 //
 // list.tsv has one sheet per line: source id <TAB> game <TAB> title. The PDF is <dir>/<source id>.pdf.
@@ -68,11 +69,27 @@ if(cmd==='init'){
     idx.items.push({f,src,m:b64(m)});have.add(src);n++}
   writeFileSync(IDX,JSON.stringify(idx)+'\n');
   console.log(`added ${n}, shelf now has ${idx.items.length}`);
+}else if(cmd==='addsong'){
+  // song: {v:1, g, t, by, head:[...], voices:[{id,decl,bars:[...]}], melhead:[...], mel:{id,decl,bars}, pdf?, checked}
+  const key=JSON.parse(readFileSync(KEY,'utf8')),idx=JSON.parse(readFileSync(IDX,'utf8')),pub=unb64(key.pub);
+  const have=new Set(idx.items.map(x=>x.src));let n=0;
+  for(const line of readFileSync(a,'utf8').split('\n')){
+    if(!line.trim())continue;
+    const {src:id,song}=JSON.parse(line);
+    if(!id||!song||song.v!==1||!song.t||!Array.isArray(song.voices))throw new Error('bad song line');
+    const src=await tag(id);if(have.has(src))continue;
+    const f=hex(R(8));
+    writeFileSync(join(G,f+'.bin'),await seal(pub,new TextEncoder().encode(JSON.stringify(song))));
+    const meta={g:song.g,t:song.t,k:'abc'};if(song.pdf)meta.pdf=song.pdf;
+    idx.items.push({f,src,k:'abc',m:b64(await seal(pub,new TextEncoder().encode(JSON.stringify(meta))))});have.add(src);n++}
+  writeFileSync(IDX,JSON.stringify(idx)+'\n');
+  console.log(`added ${n} songs, shelf now has ${idx.items.length} entries`);
 }else if(cmd==='check'){
   const key=JSON.parse(readFileSync(KEY,'utf8')),idx=JSON.parse(readFileSync(IDX,'utf8'));
   const priv=await unlock(key,process.env.QS_PASSWORD||'');let n=0;
   for(const it of idx.items){const meta=JSON.parse(new TextDecoder().decode(await open(priv,unb64(it.m))));
-    const pdf=await open(priv,new Uint8Array(readFileSync(join(G,it.f+'.bin'))));
-    if(Buffer.from(pdf.slice(0,5)).toString()!=='%PDF-')throw new Error('bad '+meta.t);n++}
+    const body=await open(priv,new Uint8Array(readFileSync(join(G,it.f+'.bin'))));
+    if(it.k==='abc'){const song=JSON.parse(new TextDecoder().decode(body));if(song.v!==1||!song.voices)throw new Error('bad song '+meta.t)}
+    else if(Buffer.from(body.slice(0,5)).toString()!=='%PDF-')throw new Error('bad '+meta.t);n++}
   console.log(`opened ${n} sheets`);
 }else console.log('use: init | add <list.tsv> <dir> | check');

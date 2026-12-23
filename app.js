@@ -12,7 +12,7 @@ const NAMES=['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const BASE={C:0,'C#':1,Db:1,D:2,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,Ab:8,A:9,Bb:10,B:11};
 const SIZES=[1,1.2,1.45,1.75,2.1],SPEEDS=[50,65,80,100,120];
 const SECS=[['all','All'],['fav','★ Favorites'],['hymns','Hymns'],['christmas','Christmas'],['classical','Classical'],['folk','Folk & lullabies'],['games','Game music']];
-const SONGS=window.SONGS||[];
+const SONGS=window.SONGS=window.SONGS||[];
 let filter=store.get('filter','all'),cur=null,vo=null,ctx=null,play=null;
 let sizeI=store.get('size',window.innerWidth<600?1:2),speedI=store.get('speed',3),trans=store.get('trans',{}),level=store.get('level',1),lag=store.get('lag',0);
 let favs=store.get('favs',[]),folders=store.get('folders',[]);
@@ -37,6 +37,7 @@ function drawList(){const q=$('q').value.trim();const list=visible();
   :`<li class="empty2">${filter==='fav'?'Tap the star on a song to keep it here.':filter.startsWith('f:')?'This folder is empty. Open a song and tick this folder under the title.':'No songs match.'}</li>`}
 const showingGames=()=>/^#(games$|g\/)/.test(location.hash);
 function route(){const h=decodeURIComponent(location.hash.slice(1));
+ if(h.startsWith('g-')&&!SONGS.some(x=>x.id===h)){$('sheet').hidden=false;$('games').hidden=true;stop();$('title').textContent='Game song';$('by').textContent='';$('pdfl').hidden=true;$('score').innerHTML='<p class="small">Opening… This song is on the locked game shelf. If it does not open, <a href="#games">unlock the shelf</a> first.</p>';return}
  if(h==='games'||h.startsWith('g/')){filter='games';store.set('filter',filter);drawFilters();drawList();$('sheet').hidden=true;$('games').hidden=false;stop();drawGames();if(window.GameShelf)GameShelf.show(h.startsWith('g/')?h.slice(2):null);if(h.startsWith('g/'))window.scrollTo(0,$('games').offsetTop-8);return}
  $('sheet').hidden=false;$('games').hidden=true;if(window.GameShelf)GameShelf.close();
  cur=SONGS.find(s=>s.id===h)||SONGS.find(s=>s.id===store.get('last'))||SONGS[0];if(!cur)return;
@@ -44,16 +45,40 @@ function route(){const h=decodeURIComponent(location.hash.slice(1));
 function drawFolds(){$('fold').innerHTML=folders.length?folders.map(f=>`<label><input type="checkbox" data-fold="${f.id}" ${f.songs.includes(cur.id)?'checked':''}> ${esc(f.name)}</label>`).join(''):'<span>Make a folder in the library to sort songs, for example "Christmas party".</span>'}
 function draw(){stop();
  $('title').textContent=cur.title;$('by').textContent=cur.by+(cur.src==='checked'?' · checked against a hymnal score':'');
+ const game=!!cur.struct;
+ $('pdfl').hidden=!(game&&cur.pdf);if(game&&cur.pdf)$('pdfl').href='#g/'+cur.pdf;
+ $('levels').children[2].hidden=game;const lv=game&&level===3?2:level;
+ $('levels').children[1].textContent=game?'Full piano':'Both hands';
+ $('note').textContent=game?'Converted by script from your own PDF, which stays the reference. Every bar was checked to add up in both hands. Grace notes, dynamics and pedal marks are left out, and 8va passages are marked like the PDF and play at written pitch.'
+   :'Melodies come from public domain hymnals and scores. The two-hand and fuller parts are simple arrangements built on each song\'s chords. Key, size, level and sound delay are remembered on this device.';
  const f=favs.includes(cur.id);$('fav').textContent=f?'★':'☆';$('fav').setAttribute('aria-pressed',f);$('fav').setAttribute('aria-label',f?'Remove from favorites':'Add to favorites');
- for(const b of $('levels').children)b.setAttribute('aria-pressed',+b.dataset.l===level);
+ for(const b of $('levels').children)b.setAttribute('aria-pressed',+b.dataset.l===lv);
  $('key').textContent=keyName(cur);$('size').textContent='Size '+(sizeI+1);$('speed').textContent='Speed '+SPEEDS[speedI]+'%';
  $('lag').value=lag;$('lagv').textContent=lag+' ms';drawFolds();
  if(!window.ABCJS||!window.Arrange){$('score').textContent='The music engine did not load. Check the connection and reload.';return}
  const el=$('score'),w=el.clientWidth||800,scale=SIZES[sizeI],t=trans[cur.id]||0,sw=w/scale;
  const per=level===1?(sw>700?4:sw>420?3:2):(sw>760?4:sw>480?3:2);
+ if(game){ // converted game songs carry their own line breaks (clef changes need them)
+  // shrink a little when the busiest bar would not fit the screen at this size
+  const vs=lv===1?[cur.struct.mel]:cur.struct.voices,ws=vs[0].bars.map((b,i)=>Math.max(...vs.map(v=>barWeight(v.bars[i]||'')))).sort((a,b)=>a-b),wmax=ws[Math.floor(ws.length*.85)]||1;
+  const fit=Math.min(1,Math.max(.6,(w/scale-90)/(30+wmax*PX))),sc=scale*fit,sw2=w/sc;
+  vo=ABCJS.renderAbc('score',structAbc(cur.struct,lv===1,Math.max(260,sw2-20)),{scale:sc,staffwidth:Math.max(260,sw2-20),visualTranspose:t,add_classes:true,paddingleft:0,paddingright:0})[0];
+ }else
  vo=ABCJS.renderAbc('score',Arrange.build(cur,level),{scale,staffwidth:Math.max(260,sw-20),visualTranspose:t,add_classes:true,paddingleft:0,paddingright:0,
   wrap:{minSpacing:1.6,maxSpacing:2.6,preferredMeasuresPerLine:per}})[0];
  vo.setUpAudio({midiTranspose:t})}
+
+// Lay out a converted song: pick how many bars fit on each line from how busy the bars are.
+const PX=20;
+function barWeight(b){const t=b.replace(/"[^"]*"/g,'').replace(/\[[A-Za-z]:[^\]]*\]/g,'').replace(/\[\d/g,'').replace(/\[[^\]]*\]/g,'C');return (t.match(/[A-Ga-gzx]/g)||[]).length}
+function structAbc(st,mel,width){
+ const vs=mel?[st.mel]:st.voices,head=mel?st.melhead:st.head,n=vs[0].bars.length;
+ const w=[];for(let i=0;i<n;i++)w.push(Math.max(...vs.map(v=>barWeight(v.bars[i]||''))));
+ const lines=[];let cur=[],used=0;const avail=width-70;
+ for(let i=0;i<n;i++){const need=30+w[i]*PX;if(cur.length&&used+need>avail){lines.push(cur);cur=[];used=0}cur.push(i);used+=need}
+ if(cur.length)lines.push(cur);
+ const out=head.slice();for(const v of vs){out.push(v.decl);for(const ln of lines)out.push(ln.map(i=>v.bars[i]).join(' '))}
+ return out.join('\n')+'\n'}
 
 // ----- sound: notes are timed on the audio clock, and the lit notes follow the same clock minus the speaker delay
 function voice(dest,pitch,t0,d){const f=440*2**((pitch-69)/12);
@@ -143,6 +168,9 @@ try{if(window.claude&&claude.use)claude.use("room").then(async room=>{
     room.sendToClaudeSession({songRequest:v},{deliver}).then(()=>{$('asknote').textContent="Check the channel."}).catch(()=>{$('asknote').textContent="This may not have reached Claude."})};
 }).catch(()=>{})}catch(e){}
 $('exp').value=exportCode();
+// game songs arrive after the shelf is unlocked; redraw the library and open one if the page asked for it
+window.SongbookRefresh=()=>{drawFilters();drawList();const h=decodeURIComponent(location.hash.slice(1));
+ if(h.startsWith('g-')&&(!cur||cur.id!==h)&&SONGS.some(x=>x.id===h))route();else if(cur&&!showingGames()&&!cur.struct&&!SONGS.includes(cur))route()};
 if(!location.hash&&filter==='games')filter='all';
 route();
 })();

@@ -24,8 +24,22 @@ async function openBox(box){
   return new Uint8Array(await S.decrypt({name:'AES-GCM',iv:box.slice(65,77)},k,box.slice(77)))}
 async function loadItems(){
   const idx=await json('games/index.json');
-  items=await Promise.all(idx.items.map(async it=>Object.assign(JSON.parse(new TextDecoder().decode(await openBox(unb64(it.m)))),{f:it.f})));
-  items.sort((a,b)=>a.g.localeCompare(b.g)||a.t.localeCompare(b.t))}
+  items=await Promise.all(idx.items.map(async it=>Object.assign(JSON.parse(new TextDecoder().decode(await openBox(unb64(it.m)))),{f:it.f,k:it.k||'pdf'})));
+  items.sort((a,b)=>a.g.localeCompare(b.g)||a.t.localeCompare(b.t)||(a.k==='abc'?-1:1));
+  loadSongs()}
+// Converted songs join the songbook library (favorites, folders, levels, sound) once unlocked.
+let songsP=null;
+function loadSongs(){
+  if(songsP)return songsP;
+  songsP=Promise.all(items.filter(i=>i.k==='abc').map(async i=>{
+    try{const r=await fetch('games/'+i.f+'.bin');if(!r.ok)return null;
+      const s=JSON.parse(new TextDecoder().decode(await openBox(new Uint8Array(await r.arrayBuffer()))));
+      return {id:'g-'+i.f,sec:'games',title:s.t,by:s.g+(s.by?' · '+s.by:''),src:'converted',head:s.head.join('\n'),struct:s,pdf:s.pdf||null,checked:s.checked||''}}
+    catch(e){return null}})).then(list=>{
+      const S=window.SONGS||[];for(const x of list)if(x&&!S.some(y=>y.id===x.id))S.push(x);
+      if(window.SongbookRefresh)window.SongbookRefresh();return list.filter(Boolean)});
+  return songsP}
+function dropSongs(){const S=window.SONGS||[];for(let i=S.length-1;i>=0;i--)if(S[i].struct)S.splice(i,1);songsP=null;if(window.SongbookRefresh)window.SongbookRefresh()}
 function saved(){try{return localStorage.getItem(LS)}catch(e){return null}}
 async function ready(){ // unlock with the key this device remembers, if any
   if(items)return true;if(!S)return false;const k=saved();if(!k)return false;
@@ -33,12 +47,18 @@ async function ready(){ // unlock with the key this device remembers, if any
   return busy}
 
 function view(which){for(const id of ['glock','gshelf','gview'])$(id).hidden=id!==which}
+const bare=t=>t.replace(/\s*\(arr\.[^)]*\)\s*$/,''),arr=t=>(t.match(/\((arr\.[^)]*)\)\s*$/)||['',''])[1];
 function drawShelf(){
-  const q=$('gq').value.trim().toLowerCase(),list=items.filter(i=>!q||(i.t+' '+i.g).toLowerCase().includes(q));
-  const games=[...new Set(list.map(i=>i.g))];
-  $('gsheets').innerHTML=list.length?games.map(g=>`<h3>${esc(g)}</h3><ol>${list.filter(i=>i.g===g).map(i=>`<li><a href="#g/${i.f}">${esc(i.t.replace(/\s*\(arr\.[^)]*\)\s*$/,''))}<small>${esc((i.t.match(/\((arr\.[^)]*)\)\s*$/)||['',''])[1])}</small></a></li>`).join('')}</ol>`).join('')
+  const q=$('gq').value.trim().toLowerCase();
+  const conv=items.filter(i=>i.k==='abc'),covered=new Set(conv.map(i=>i.pdf).filter(Boolean));
+  const rows=items.filter(i=>(i.k==='abc'||!covered.has(i.f))&&(!q||(i.t+' '+i.g).toLowerCase().includes(q)));
+  const games=[...new Set(rows.map(i=>i.g))];
+  $('gsheets').innerHTML=rows.length?games.map(g=>`<h3>${esc(g)}</h3><ol>${rows.filter(i=>i.g===g).map(i=>i.k==='abc'
+      ?`<li class="two"><a href="#g-${i.f}">${esc(i.t)}<small>notation</small></a>${i.pdf?`<a class="pdfl" href="#g/${i.pdf}" aria-label="PDF of ${esc(i.t)}">PDF</a>`:''}</li>`
+      :`<li><a href="#g/${i.f}">${esc(bare(i.t))}<small>PDF${arr(i.t)?' · '+esc(arr(i.t)):''}</small></a></li>`).join('')}</ol>`).join('')
     :'<p class="empty">No sheets match.</p>';
-  $('gcount').textContent=`${items.length} sheets from ${new Set(items.map(i=>i.g)).size} games.`}
+  const nPdf=items.filter(i=>i.k!=='abc').length,nConv=conv.length;
+  $('gcount').textContent=`${nPdf} sheets from ${new Set(items.map(i=>i.g)).size} games. ${nConv} of them are in the songbook's notation, with sound and levels; the rest open as PDFs.`}
 function closeSheet(){openTok++;if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}$('gpages').innerHTML=''}
 
 async function show(f){ // f: a sheet to open, or null for the list
@@ -75,6 +95,8 @@ $('glockf').addEventListener('submit',async e=>{e.preventDefault();const pass=$(
   finally{$('gunlock').disabled=false}});
 $('gq').addEventListener('input',drawShelf);
 $('gforget').onclick=()=>{const b=$('gforget');if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to forget it on this device';return}
-  b.dataset.armed='';b.textContent='Forget the password on this device';try{localStorage.removeItem(LS)}catch(e){}priv=null;items=null;closeSheet();view('glock');$('gmsg').textContent='Forgotten on this device.'};
-window.GameShelf={show,close:closeSheet};
+  b.dataset.armed='';b.textContent='Forget the password on this device';try{localStorage.removeItem(LS)}catch(e){}priv=null;items=null;dropSongs();closeSheet();view('glock');$('gmsg').textContent='Forgotten on this device.'};
+window.GameShelf={show,close:closeSheet,ready};
+// unlock in the background when this device remembers the password, so game songs appear in the library
+if(saved())ready();
 })();
