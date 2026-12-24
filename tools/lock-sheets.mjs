@@ -5,6 +5,7 @@
 //   node tools/lock-sheets.mjs addsong <songs.jsonl> [--replace]  lock converted songs (one {"src":..., "song":{...}} per line);
 //                                                 --replace updates songs already on the shelf in place
 //   QS_PASSWORD=... node tools/lock-sheets.mjs group <rules.json>   sealed shelf headings from [["regex","Heading"],...] (keep the file out of the repo)
+//   QS_PASSWORD=old QS_NEW_PASSWORD=new node tools/lock-sheets.mjs repass   (capitals, spaces and dashes are ignored from then on)
 //   node tools/lock-sheets.mjs check                open every locked sheet with QS_PASSWORD to prove it works
 //
 // list.tsv has one sheet per line: source id <TAB> game <TAB> title. The PDF is <dir>/<source id>.pdf.
@@ -29,8 +30,13 @@ async function seal(pubRaw,bytes){ // ephemeral ECDH P-256 + HKDF-SHA256 + AES-2
   const iv=R(12),ct=new Uint8Array(await S.encrypt({name:'AES-GCM',iv},k,bytes));
   const epk=new Uint8Array(await S.exportKey('raw',eph.publicKey));
   const out=new Uint8Array(65+12+ct.length);out.set(epk,0);out.set(iv,65);out.set(ct,77);return out}
+const normPass=p=>p.toLowerCase().replace(/[^a-z0-9]+/g,''); // same as games.js
+async function unwrap(key,pass){
+  const pk=await S.importKey('raw',new TextEncoder().encode(key.norm?normPass(pass):pass),'PBKDF2',false,['deriveKey']);
+  const w=await S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(key.salt),iterations:key.iter},pk,{name:'AES-GCM',length:256},false,['decrypt']);
+  return new Uint8Array(await S.decrypt({name:'AES-GCM',iv:unb64(key.iv)},w,unb64(key.wrapped)))}
 async function unlock(key,pass){
-  const pk=await S.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  const pk=await S.importKey('raw',new TextEncoder().encode(key.norm?normPass(pass):pass),'PBKDF2',false,['deriveKey']);
   const w=await S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(key.salt),iterations:key.iter},pk,{name:'AES-GCM',length:256},false,['decrypt']);
   const p8=await S.decrypt({name:'AES-GCM',iv:unb64(key.iv)},w,unb64(key.wrapped));
   return S.importKey('pkcs8',p8,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits'])}
@@ -91,6 +97,14 @@ if(cmd==='init'){
     idx.items.push({f,src,k:'abc',m:b64(await seal(pub,new TextEncoder().encode(JSON.stringify(meta))))});have.add(src);n++}
   writeFileSync(IDX,JSON.stringify(idx)+'\n');
   console.log(`added ${n} songs, shelf now has ${idx.items.length} entries`);
+}else if(cmd==='repass'){ // same private key, new password: the sealed sheets don't change
+  const key=JSON.parse(readFileSync(KEY,'utf8')),nw=process.env.QS_NEW_PASSWORD;if(!nw)throw new Error('Set QS_PASSWORD and QS_NEW_PASSWORD');
+  const p8=await unwrap(key,process.env.QS_PASSWORD||''),salt=R(16),iv=R(12);
+  const pk=await S.importKey('raw',new TextEncoder().encode(normPass(nw)),'PBKDF2',false,['deriveKey']);
+  const w=await S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ITER},pk,{name:'AES-GCM',length:256},false,['encrypt']);
+  const wrapped=new Uint8Array(await S.encrypt({name:'AES-GCM',iv},w,p8));
+  writeFileSync(KEY,JSON.stringify({v:1,norm:1,iter:ITER,salt:b64(salt),iv:b64(iv),wrapped:b64(wrapped),pub:key.pub},null,1)+'\n');
+  console.log('password changed');
 }else if(cmd==='group'){ // set each entry's shelf heading; the rules file stays outside the repo
   const key=JSON.parse(readFileSync(KEY,'utf8')),idx=JSON.parse(readFileSync(IDX,'utf8')),pub=unb64(key.pub);
   const priv=await unlock(key,process.env.QS_PASSWORD||''),rules=JSON.parse(readFileSync(a,'utf8')).map(([re,n])=>[new RegExp(re,'i'),n]);let n=0;
@@ -107,4 +121,4 @@ if(cmd==='init'){
     if(it.k==='abc'){const song=JSON.parse(new TextDecoder().decode(body));if(song.v!==1||!song.voices)throw new Error('bad song '+meta.t)}
     else if(Buffer.from(body.slice(0,5)).toString()!=='%PDF-')throw new Error('bad '+meta.t);n++}
   console.log(`opened ${n} sheets`);
-}else console.log('use: init | add <list.tsv> <dir> | addsong <songs.jsonl> [--replace] | group <rules.json> | check');
+}else console.log('use: init | add <list.tsv> <dir> | addsong <songs.jsonl> [--replace] | group <rules.json> | repass | check');

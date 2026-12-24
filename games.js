@@ -9,10 +9,12 @@ const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s)};
 let priv=null,items=null,keyFile=null,pdfjs=null,blobUrl=null,want=null,busy=null,openTok=0;
 
+// capitals, spaces and dashes don't matter, so the password is easy to type on a phone
+const normPass=p=>p.toLowerCase().replace(/[^a-z0-9]+/g,'');
 async function json(p){const r=await fetch(p,{cache:'no-cache'});if(!r.ok)throw new Error('missing '+p);return r.json()}
 async function unwrap(pass){
   keyFile=keyFile||await json('games/key.json');
-  const pk=await S.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  const pk=await S.importKey('raw',new TextEncoder().encode(keyFile.norm?normPass(pass):pass),'PBKDF2',false,['deriveKey']);
   const w=await S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(keyFile.salt),iterations:keyFile.iter},pk,{name:'AES-GCM',length:256},false,['decrypt']);
   return new Uint8Array(await S.decrypt({name:'AES-GCM',iv:unb64(keyFile.iv)},w,unb64(keyFile.wrapped)))}
 const usePk8=p8=>S.importKey('pkcs8',p8,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);
@@ -95,7 +97,7 @@ $('glockf').addEventListener('submit',async e=>{e.preventDefault();const pass=$(
   $('gunlock').disabled=true;$('gmsg').textContent='Checking…';
   try{const p8=await unwrap(pass);priv=await usePk8(p8);await loadItems();try{localStorage.setItem(LS,b64(p8))}catch(e){}
     $('gpass').value='';$('gmsg').textContent='';show(want)}
-  catch(err){priv=null;items=null;$('gmsg').textContent=/missing/.test(err&&err.message)?'The locked sheets could not be loaded. Check the connection and try again.':'That password didn\'t work. Check the spelling, dashes included.'}
+  catch(err){priv=null;items=null;$('gmsg').textContent=/missing/.test(err&&err.message)?'The locked sheets could not be loaded. Check the connection and try again.':'That password didn\'t work. Check the spelling.'}
   finally{$('gunlock').disabled=false}});
 $('gq').addEventListener('input',drawShelf);
 $('gforget').onclick=()=>{const b=$('gforget');if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to forget it on this device';return}
