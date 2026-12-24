@@ -4,6 +4,7 @@
 //   node tools/lock-sheets.mjs add <list.tsv> <dir>  lock every PDF in the list that isn't on the shelf yet
 //   node tools/lock-sheets.mjs addsong <songs.jsonl> [--replace]  lock converted songs (one {"src":..., "song":{...}} per line);
 //                                                 --replace updates songs already on the shelf in place
+//   QS_PASSWORD=... node tools/lock-sheets.mjs group <rules.json>   sealed shelf headings from [["regex","Heading"],...] (keep the file out of the repo)
 //   node tools/lock-sheets.mjs check                open every locked sheet with QS_PASSWORD to prove it works
 //
 // list.tsv has one sheet per line: source id <TAB> game <TAB> title. The PDF is <dir>/<source id>.pdf.
@@ -90,6 +91,14 @@ if(cmd==='init'){
     idx.items.push({f,src,k:'abc',m:b64(await seal(pub,new TextEncoder().encode(JSON.stringify(meta))))});have.add(src);n++}
   writeFileSync(IDX,JSON.stringify(idx)+'\n');
   console.log(`added ${n} songs, shelf now has ${idx.items.length} entries`);
+}else if(cmd==='group'){ // set each entry's shelf heading; the rules file stays outside the repo
+  const key=JSON.parse(readFileSync(KEY,'utf8')),idx=JSON.parse(readFileSync(IDX,'utf8')),pub=unb64(key.pub);
+  const priv=await unlock(key,process.env.QS_PASSWORD||''),rules=JSON.parse(readFileSync(a,'utf8')).map(([re,n])=>[new RegExp(re,'i'),n]);let n=0;
+  for(const it of idx.items){const meta=JSON.parse(new TextDecoder().decode(await open(priv,unb64(it.m))));
+    const hit=rules.find(([re])=>re.test(meta.g)),grp=hit?hit[1]:undefined;
+    if(meta.grp===grp)continue;if(grp)meta.grp=grp;else delete meta.grp;
+    it.m=b64(await seal(pub,new TextEncoder().encode(JSON.stringify(meta))));n++}
+  writeFileSync(IDX,JSON.stringify(idx)+'\n');console.log(`regrouped ${n} entries`);
 }else if(cmd==='check'){
   const key=JSON.parse(readFileSync(KEY,'utf8')),idx=JSON.parse(readFileSync(IDX,'utf8'));
   const priv=await unlock(key,process.env.QS_PASSWORD||'');let n=0;
@@ -98,4 +107,4 @@ if(cmd==='init'){
     if(it.k==='abc'){const song=JSON.parse(new TextDecoder().decode(body));if(song.v!==1||!song.voices)throw new Error('bad song '+meta.t)}
     else if(Buffer.from(body.slice(0,5)).toString()!=='%PDF-')throw new Error('bad '+meta.t);n++}
   console.log(`opened ${n} sheets`);
-}else console.log('use: init | add <list.tsv> <dir> | check');
+}else console.log('use: init | add <list.tsv> <dir> | addsong <songs.jsonl> [--replace] | group <rules.json> | check');

@@ -34,7 +34,8 @@ function loadSongs(){
   songsP=Promise.all(items.filter(i=>i.k==='abc').map(async i=>{
     try{const r=await fetch('games/'+i.f+'.bin');if(!r.ok)return null;
       const s=JSON.parse(new TextDecoder().decode(await openBox(new Uint8Array(await r.arrayBuffer()))));
-      return {id:'g-'+i.f,sec:'games',title:s.t,by:s.g+(s.by?' · '+s.by:''),src:'converted',head:s.head.join('\n'),struct:s,pdf:s.pdf||null,checked:s.checked||''}}
+      const link=typeof s.link==='string'&&/^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(s.link)?s.link:null;
+      return {id:'g-'+i.f,sec:'games',title:s.t,by:s.g+(s.by?' · '+s.by:''),src:'converted',head:s.head.join('\n'),struct:s,pdf:s.pdf||null,link,checked:s.checked||''}}
     catch(e){return null}})).then(list=>{
       const S=window.SONGS||[];for(const x of list)if(x&&!S.some(y=>y.id===x.id))S.push(x);
       if(window.SongbookRefresh)window.SongbookRefresh();return list.filter(Boolean)});
@@ -47,18 +48,21 @@ async function ready(){ // unlock with the key this device remembers, if any
   return busy}
 
 function view(which){for(const id of ['glock','gshelf','gview'])$(id).hidden=id!==which}
+// shelf groups: one heading per series (sealed with each entry as grp), so the list stays short on a phone
+const series=i=>i.grp||i.g;
 const bare=t=>t.replace(/\s*\(arr\.[^)]*\)\s*$/,''),arr=t=>(t.match(/\((arr\.[^)]*)\)\s*$/)||['',''])[1];
 function drawShelf(){
   const q=$('gq').value.trim().toLowerCase();
   const conv=items.filter(i=>i.k==='abc'),covered=new Set(conv.map(i=>i.pdf).filter(Boolean));
   const rows=items.filter(i=>(i.k==='abc'||!covered.has(i.f))&&(!q||(i.t+' '+i.g).toLowerCase().includes(q)));
-  const games=[...new Set(rows.map(i=>i.g))];
-  $('gsheets').innerHTML=rows.length?games.map(g=>`<h3>${esc(g)}</h3><ol>${rows.filter(i=>i.g===g).map(i=>i.k==='abc'
-      ?`<li class="two"><a href="#g-${i.f}">${esc(i.t)}<small>notation</small></a>${i.pdf?`<a class="pdfl" href="#g/${i.pdf}" aria-label="PDF of ${esc(i.t)}">PDF</a>`:''}</li>`
-      :`<li><a href="#g/${i.f}">${esc(bare(i.t))}<small>PDF${arr(i.t)?' · '+esc(arr(i.t)):''}</small></a></li>`).join('')}</ol>`).join('')
+  const groups=[...new Set(rows.map(series))].sort((a,b)=>a.localeCompare(b));
+  const sub=i=>{const s=series(i);if(i.g===s)return '';const r=i.g.startsWith(s)?i.g.slice(s.length).replace(/^[\s:\-]+/,''):i.g;return esc(r||i.g)+' · '};
+  $('gsheets').innerHTML=rows.length?groups.map(g=>`<h3>${esc(g)}</h3><ol>${rows.filter(i=>series(i)===g).sort((a,b)=>a.g.localeCompare(b.g)||a.t.localeCompare(b.t)).map(i=>i.k==='abc'
+      ?`<li class="two"><a href="#g-${i.f}">${esc(i.t)}<small>${sub(i)}notation</small></a>${i.pdf?`<a class="pdfl" href="#g/${i.pdf}" aria-label="PDF of ${esc(i.t)}">PDF</a>`:''}</li>`
+      :`<li><a href="#g/${i.f}">${esc(bare(i.t))}<small>${sub(i)}PDF${arr(i.t)?' · '+esc(arr(i.t)):''}</small></a></li>`).join('')}</ol>`).join('')
     :'<p class="empty">No sheets match.</p>';
-  const nPdf=items.filter(i=>i.k!=='abc').length,nConv=conv.length;
-  $('gcount').textContent=`${nPdf} sheets from ${new Set(items.map(i=>i.g)).size} games. ${nConv} of them are in the songbook's notation, with sound and levels; the rest open as PDFs.`}
+  const nPdf=items.filter(i=>i.k!=='abc').length,nConv=conv.length,nOnly=nPdf-covered.size;
+  $('gcount').textContent=`${nConv+nOnly} songs in ${new Set(items.map(series)).size} groups. ${nConv} are in the songbook's notation, with sound and levels; ${nOnly} open as PDFs.`}
 function closeSheet(){openTok++;if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}$('gpages').innerHTML=''}
 
 async function show(f){ // f: a sheet to open, or null for the list

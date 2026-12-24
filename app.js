@@ -37,7 +37,7 @@ function drawList(){const q=$('q').value.trim();const list=visible();
   :`<li class="empty2">${filter==='fav'?'Tap the star on a song to keep it here.':filter.startsWith('f:')?'This folder is empty. Open a song and tick this folder under the title.':'No songs match.'}</li>`}
 const showingGames=()=>/^#(games$|g\/)/.test(location.hash);
 function route(){const h=decodeURIComponent(location.hash.slice(1));
- if(h.startsWith('g-')&&!SONGS.some(x=>x.id===h)){$('sheet').hidden=false;$('games').hidden=true;stop();$('title').textContent='Game song';$('by').textContent='';$('pdfl').hidden=true;$('score').innerHTML='<p class="small">Opening… This song is on the locked game shelf. If it does not open, <a href="#games">unlock the shelf</a> first.</p>';return}
+ if(h.startsWith('g-')&&!SONGS.some(x=>x.id===h)){$('sheet').hidden=false;$('games').hidden=true;stop();$('title').textContent='Game song';$('by').textContent='';$('pdfl').hidden=true;$('srcl').hidden=true;$('score').innerHTML='<p class="small">Opening… This song is on the locked game shelf. If it does not open, <a href="#games">unlock the shelf</a> first.</p>';return}
  if(h==='games'||h.startsWith('g/')){filter='games';store.set('filter',filter);drawFilters();drawList();$('sheet').hidden=true;$('games').hidden=false;stop();drawGames();if(window.GameShelf)GameShelf.show(h.startsWith('g/')?h.slice(2):null);if(h.startsWith('g/'))window.scrollTo(0,$('games').offsetTop-8);return}
  $('sheet').hidden=false;$('games').hidden=true;if(window.GameShelf)GameShelf.close();
  cur=SONGS.find(s=>s.id===h)||SONGS.find(s=>s.id===store.get('last'))||SONGS[0];if(!cur)return;
@@ -47,9 +47,10 @@ function draw(){stop();
  $('title').textContent=cur.title;$('by').textContent=cur.by+(cur.src==='checked'?' · checked against a hymnal score':cur.src==='original'?' · written for this songbook':'');
  const game=!!cur.struct;
  $('pdfl').hidden=!(game&&cur.pdf);if(game&&cur.pdf)$('pdfl').href='#g/'+cur.pdf;
+ $('srcl').hidden=!(game&&cur.link);if(game&&cur.link)$('srcl').href=cur.link;
  $('levels').children[2].hidden=game;const lv=game&&level===3?2:level;
  $('levels').children[1].textContent=game?'Full piano':'Both hands';
- $('note').textContent=game?'Converted by script from your own PDF, which stays the reference. Every bar was checked to add up in both hands. Grace notes, dynamics and pedal marks are left out, and 8va passages are marked like the PDF and play at written pitch.'
+ $('note').textContent=game&&cur.link?'Converted from the arrangement credited above; the linked page has the original. Dynamics and pedal marks are left out.':game?'Converted by script from your own PDF, which stays the reference. Every bar was checked to add up in both hands. Grace notes, dynamics and pedal marks are left out, and 8va passages are marked like the PDF and play at written pitch.'
    :'Melodies come from public domain hymnals and scores. The two-hand and fuller parts are simple arrangements built on each song\'s chords. Key, size, level and sound delay are remembered on this device.';
  const f=favs.includes(cur.id);$('fav').textContent=f?'★':'☆';$('fav').setAttribute('aria-pressed',f);$('fav').setAttribute('aria-label',f?'Remove from favorites':'Add to favorites');
  for(const b of $('levels').children)b.setAttribute('aria-pressed',+b.dataset.l===lv);
@@ -77,7 +78,16 @@ function structAbc(st,mel,width){
  const lines=[];let cur=[],used=0;const avail=width-70;
  for(let i=0;i<n;i++){const need=30+w[i]*PX;if(cur.length&&used+need>avail){lines.push(cur);cur=[];used=0}cur.push(i);used+=need}
  if(cur.length)lines.push(cur);
- const out=head.slice();for(const v of vs){out.push(v.decl);for(const ln of lines)out.push(ln.map(i=>v.bars[i]).join(' '))}
+ // abcjs: an inline [V:x clef=..] mid-line starts a new system, so each line re-declares the voice
+ // with the clef in force and a change inside a line is written as [K:clef=..]
+ const out=head.filter(h=>!/^[TC]:/.test(h)),CL=/\[V:\S+ clef=([\w+-]+)\]/g;
+ for(const v of vs){let cur=(/clef=([\w+-]+)/.exec(v.decl)||[,'treble'])[1];const rest=v.decl.replace(/ clef=[\w+-]+/,'');
+  for(const ln of lines){let c0=null,row='';
+   ln.forEach((i,j)=>{let b=v.bars[i]||'';
+    b=b.replace(CL,(m,c,off)=>{const atStart=j===0&&!/[A-Ga-gzx]/.test(b.slice(0,off).replace(/"[^"]*"/g,'').replace(/\[[A-Za-z]:[^\]]*\]/g,''));
+     if(c===cur)return '';cur=c;if(atStart){c0=c;return ''}return `[K:clef=${c}]`});
+    if(j===0&&c0===null)c0=cur;row+=(j?' ':'')+b});
+   out.push(`${rest} clef=${c0}`,row)}}
  return out.join('\n')+'\n'}
 
 // ----- sound: notes are timed on the audio clock, and the lit notes follow the same clock minus the speaker delay
